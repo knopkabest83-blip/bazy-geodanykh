@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лекція 3. Мова SQL для роботи з геологічними даними · Бази геоданих</title><meta name="description" content="Призначення і складові мови SQL: DDL, DML, DCL. Створення таблиць (CREATE TABLE), типи даних, обмеження PRIMARY KEY, FOREIGN KEY, CHECK. Додавання, зміна, вилучення записів (INSERT, UPDATE, DELETE). В">
+<link rel="stylesheet" href="style.css"></head><body>
+<header class="top"><div class="bar"><a class="brand" href="index.html"><span>▦</span> Бази геоданих</a><nav class="main"><a href="index.html">Про курс</a><a href="lecture-1.html" class=on>Лекції</a><a href="practicals.html">Практичні</a><a href="glossary.html">Глосарій</a><a href="project.html">Індивідуальне завдання</a><a href="literature.html">Література</a></nav></div></header>
+<main><div class="layout"><article><div class="kicker">Лекція 3 з 5 · Розділ 1. Організація та проєктування баз геоданих</div><h1>Мова SQL для роботи з геологічними даними</h1><p class="lead">Призначення і складові мови SQL: DDL, DML, DCL. Створення таблиць (CREATE TABLE), типи даних, обмеження PRIMARY KEY, FOREIGN KEY, CHECK. Додавання, зміна, вилучення записів (INSERT, UPDATE, DELETE). Вибірка даних: SELECT, WHERE, ORDER BY, оператори порівняння, BETWEEN, IN, LIKE, IS NULL. Агрегатні функції і групування (COUNT, SUM, AVG, MIN, MAX, GROUP BY, HAVING). З&#x27;єднання таблиць (INNER JOIN, LEFT JOIN), підзапити, представлення (VIEW). Обчислювані поля: товщини, абсолютні відмітки, середньозважені за товщиною значення, композитування проб. Індекси, транзакції, властивості ACID. Безкоштовні СУБД: SQLite (DB Browser for SQLite), PostgreSQL.</p><div class="dl"><a class="btn" href="files/lecture-3.pptx" download>Презентація (PPTX)</a><a class="btn" href="pr-3.html">Практична робота ПР3 →</a></div>
+<p><strong>План</strong></p>
+<ol>
+<li>Призначення і складові мови SQL. Створення таблиць.</li>
+<li>Додавання, зміна і вилучення даних.</li>
+<li>Вибірка даних: SELECT, WHERE, ORDER BY.</li>
+<li>Агрегатні функції і групування: GROUP BY, HAVING; середньозважені значення.</li>
+<li>З'єднання таблиць, підзапити і представлення.</li>
+<li>Індекси, транзакції, властивості ACID. Безкоштовні СУБД для геолога.</li>
+</ol>
+
+<h3 id="s1">1. Призначення і складові мови SQL. Створення таблиць</h3>
+<p><strong>SQL</strong> (Structured Query Language – мова структурованих запитів) – стандартна мова для роботи з
+реляційними базами даних. Вона виникла в 1970-х роках у компанії IBM (мова SEQUEL), з 1986 р. стандартизована ANSI, а з
+1987 р. – ISO (останні редакції стандарту ISO/IEC 9075 – 2016, 2023 рр.). SQL підтримують усі реляційні СУБД – SQLite,
+PostgreSQL, MySQL, Oracle, Microsoft SQL Server; відмінності між ними («діалекти») стосуються переважно додаткових функцій.
+Тому, вивчивши SQL один раз, геолог може працювати з базами даних будь-якої компанії, а також з ГІС (у QGIS запити SQL
+можна виконувати до шарів GeoPackage і PostGIS).</p>
+<p>SQL – <em>декларативна</em> мова: ми описуємо, який результат потрібен, а не послідовність дій для його отримання. Оператори
+SQL поділяють на групи:</p>
+<ul>
+<li><strong>DDL</strong> (Data Definition Language) – визначення структури: CREATE (створити), ALTER (змінити), DROP (вилучити) таблиці, індекси, представлення;</li>
+<li><strong>DML</strong> (Data Manipulation Language) – маніпулювання даними: SELECT (вибрати), INSERT (додати), UPDATE (змінити), DELETE (вилучити);</li>
+<li><strong>DCL</strong> (Data Control Language) – керування доступом: GRANT (надати права), REVOKE (відкликати);</li>
+<li><strong>TCL</strong> (Transaction Control Language) – керування транзакціями: BEGIN, COMMIT, ROLLBACK.</li>
+</ul>
+<p>Ключові слова SQL не залежать від регістру (SELECT і select рівнозначні), але їх прийнято писати великими літерами. Кожен
+оператор завершується крапкою з комою; коментар починається з двох дефісів «--».</p>
+<p>Створимо таблиці навчальної бази даних свердловин:</p>
+<pre>CREATE TABLE collar (
+  well_id   INTEGER PRIMARY KEY,
+  name      TEXT NOT NULL UNIQUE,
+  x         REAL NOT NULL,          -- UTM, м
+  y         REAL NOT NULL,
+  z         REAL,                   -- альтитуда стола ротора, м
+  td        REAL CHECK (td &gt; 0)     -- глибина вибою, м
+);
+CREATE TABLE lith_dict (
+  lith_code INTEGER PRIMARY KEY,
+  lith_name TEXT NOT NULL           -- 1 пісковик, 2 алевроліт, 3 аргіліт
+);
+CREATE TABLE lithology (
+  id        INTEGER PRIMARY KEY,
+  well_id   INTEGER NOT NULL REFERENCES collar(well_id) ON DELETE CASCADE,
+  top       REAL NOT NULL,
+  base      REAL NOT NULL,
+  lith_code INTEGER REFERENCES lith_dict(lith_code),
+  phi       REAL CHECK (phi BETWEEN 0 AND 0.5),
+  CHECK (base &gt; top)
+);</pre>
+<p>Тут використано обмеження, розглянуті в лекції 2: PRIMARY KEY, NOT NULL, UNIQUE, CHECK і зовнішній ключ REFERENCES з
+каскадним видаленням. Структуру наявної таблиці змінюють оператором ALTER TABLE, наприклад ALTER TABLE collar ADD COLUMN
+status TEXT; – додати поле статусу свердловини. Оператор DROP TABLE вилучає таблицю разом з даними, тому його використовують
+обережно.</p>
+
+<h3 id="s2">2. Додавання, зміна і вилучення даних</h3>
+<p>Нові записи додають оператором <strong>INSERT</strong>:</p>
+<pre>INSERT INTO collar (well_id, name, x, y, z, td) VALUES
+  (101, 'Св-101', 412350.0, 5476210.0, 136.2, 2620),
+  (102, 'Св-102', 413180.0, 5476940.0, 141.5, 2585);
+INSERT INTO lithology (well_id, top, base, lith_code, phi)
+  VALUES (101, 2455.0, 2458.2, 1, 0.198);</pre>
+<p>Якщо значення порушує обмеження (наприклад, base менша за top або well_id відсутній у collar), СУБД відхилить запис і
+повідомить про помилку. Масове завантаження даних з файлів CSV виконують засобами імпорту СУБД (у DB Browser for SQLite –
+меню «Файл → Імпорт → Таблиця з CSV-файлу»; у PostgreSQL – команда COPY) або з ГІС.</p>
+<p>Оператор <strong>UPDATE</strong> змінює значення полів у записах, що відповідають умові WHERE:</p>
+<pre>UPDATE collar SET z = 136.4 WHERE well_id = 101;          -- уточнення альтитуди
+UPDATE lithology SET phi = NULL WHERE phi = -999.25;      -- позначки відсутніх даних</pre>
+<p>Оператор <strong>DELETE</strong> вилучає записи: DELETE FROM lithology WHERE well_id = 102;. Увага: UPDATE і DELETE без
+умови WHERE змінять або вилучать <em>усі</em> записи таблиці! Тому перед виконанням корисно спершу виконати SELECT з тією самою
+умовою і переконатися, що вибрано саме потрібні записи, а критичні зміни виконувати в транзакції (розділ 6).</p>
+<p>Добра практика для геологічних баз даних – не вилучати й не перезаписувати первинні дані без сліду. Замість цього додають
+поля «статус запису», «дата зміни», «автор зміни» або ведуть окрему таблицю історії змін (журнал аудиту). Це дозволяє
+відтворити стан бази на будь-яку дату, наприклад на дату підрахунку запасів.</p>
+
+<h3 id="s3">3. Вибірка даних: SELECT, WHERE, ORDER BY</h3>
+<p>Найчастіше використовуваний оператор SQL – <strong>SELECT</strong>. Загальна структура запиту:</p>
+<pre>SELECT  поля або вирази
+FROM    таблиці
+WHERE   умова відбору рядків
+GROUP BY поля групування
+HAVING  умова відбору груп
+ORDER BY поля сортування;</pre>
+<p>Обов'язковими є лише SELECT і FROM. Приклади:</p>
+<pre>SELECT * FROM collar;                                  -- усі поля всіх свердловин
+SELECT name, td FROM collar WHERE td &gt; 2600;            -- свердловини, глибші за 2600 м
+SELECT well_id, top, base, base - top AS h             -- обчислюване поле «товщина»
+FROM lithology WHERE lith_code = 1 AND phi &gt;= 0.15
+ORDER BY well_id, top;</pre>
+<p>У списку SELECT можна використовувати арифметичні вирази і функції; псевдонім AS дає обчислюваному стовпцю зрозуміле ім'я.
+Умова WHERE може містити оператори порівняння (=, &lt;&gt; або !=, &lt;, &gt;, &lt;=, &gt;=), логічні оператори AND, OR, NOT, а також:</p>
+<ul>
+<li><em>BETWEEN a AND b</em> – значення в діапазоні: WHERE top BETWEEN 2400 AND 2500;</li>
+<li><em>IN (список)</em> – належність до множини: WHERE lith_code IN (1, 2);</li>
+<li><em>LIKE шаблон</em> – текстовий шаблон: WHERE name LIKE 'Св-1%' (знак % – будь-яка кількість символів, _ – один символ);</li>
+<li><em>IS NULL / IS NOT NULL</em> – перевірка відсутності значення: WHERE phi IS NULL (умова phi = NULL завжди хибна!).</li>
+</ul>
+<p>Речення <strong>ORDER BY</strong> сортує результат за зростанням (ASC, за замовчуванням) або спаданням (DESC); речення
+LIMIT n обмежує кількість рядків результату. Ключове слово DISTINCT вилучає дублікати: SELECT DISTINCT well_id FROM lithology
+WHERE lith_code = 1; – перелік свердловин, у яких є пісковики.</p>
+<p>Запит SELECT не змінює дані, тому його можна виконувати без ризику. Результат запиту – також таблиця, яку можна експортувати
+в CSV, відкрити в Excel чи QGIS або використати як джерело для іншого запиту.</p>
+
+<h3 id="s4">4. Агрегатні функції і групування: GROUP BY, HAVING; середньозважені значення</h3>
+<p><strong>Агрегатні функції</strong> обчислюють одне значення за множиною рядків: COUNT (кількість), SUM (сума), AVG (середнє),
+MIN, MAX. COUNT(*) рахує всі рядки, COUNT(поле) – лише рядки з непорожнім значенням поля. Наприклад, кількість інтервалів
+пісковиків з пористістю понад 18 %:</p>
+<pre>SELECT COUNT(*) FROM lithology WHERE lith_code = 1 AND phi &gt; 0.18;</pre>
+<p>Речення <strong>GROUP BY</strong> розбиває рядки на групи з однаковими значеннями зазначених полів і обчислює агрегатні
+функції для кожної групи. Сумарна товщина пісковиків у кожній свердловині:</p>
+<pre>SELECT well_id, SUM(base - top) AS h_sand, COUNT(*) AS n
+FROM lithology WHERE lith_code = 1
+GROUP BY well_id;</pre>
+<p>Речення <strong>HAVING</strong> відбирає групи за значенням агрегату (WHERE діє на рядки <em>до</em> групування, HAVING –
+на групи <em>після</em>): ... GROUP BY well_id HAVING SUM(base - top) &gt; 8; – лише свердловини із сумарною товщиною пісковиків
+понад 8 м.</p>
+<p>Особливу увагу геолог має звернути на усереднення інтервальних даних. Функція AVG(phi) обчислює <em>просте</em> середнє,
+у якому інтервал товщиною 0,4 м має таку саму вагу, як інтервал 5,6 м. Для характеристики пласта потрібне
+<strong>середньозважене за товщиною</strong> значення:</p>
+<p style="text-align:center"><em>φ</em><sub>зв</sub> = Σ(<em>h</em><sub>i</sub> · <em>φ</em><sub>i</sub>) / Σ<em>h</em><sub>i</sub>,&nbsp;&nbsp; <em>h</em><sub>i</sub> = <em>BASE</em><sub>i</sub> – <em>TOP</em><sub>i</sub>&nbsp;&nbsp;&nbsp;(3.1)</p>
+<pre>SELECT well_id,
+       AVG(phi) AS phi_simple,
+       SUM((base - top) * phi) / SUM(base - top) AS phi_weighted
+FROM lithology WHERE lith_code = 1
+GROUP BY well_id;</pre>
+<p><em>Приклад</em> (табл. 3.1). У свердловині 101 виділено три інтервали пісковиків.</p>
+<p><em>Таблиця 3.1 – Інтервали пісковиків свердловини 101</em></p>
+<div class="tablewrap"><table border="1" cellpadding="4" style="border-collapse:collapse">
+<tr><th>TOP, м</th><th>BASE, м</th><th>h, м</th><th>PHI, частки од.</th><th>h·PHI</th></tr>
+<tr><td>2455,0</td><td>2460,6</td><td>5,6</td><td>0,210</td><td>1,176</td></tr>
+<tr><td>2463,0</td><td>2463,8</td><td>0,8</td><td>0,120</td><td>0,096</td></tr>
+<tr><td>2470,2</td><td>2471,8</td><td>1,6</td><td>0,180</td><td>0,288</td></tr>
+<tr><td>Сума</td><td></td><td>8,0</td><td>0,510</td><td>1,560</td></tr>
+</table></div>
+<p>Просте середнє: 0,510 / 3 = 0,170; середньозважене: 1,560 / 8,0 = 0,195. Різниця суттєва: тонкий щільний прошарок занижує
+просте середнє. Аналогічно усереднюють вміст компонентів у пробах при <em>композитуванні</em> – приведенні проб різної довжини до
+інтервалів однакової довжини (наприклад, 1 м) перед геостатистичним моделюванням.</p>
+<p>Агрегатні функції пропускають NULL: AVG(phi) обчислюється лише за інтервалами з виміряною пористістю. Тому важливо, щоб
+відсутні значення були саме NULL, а не 0 чи –999,25.</p>
+
+<figure><img src="img/L3_sql.png" alt="Інтервали літології і порівняння простого та середньозваженого середнього" loading="lazy"><figcaption>Рисунок 3.1 – Інтервали літології і порівняння простого та середньозваженого середнього</figcaption></figure><h3 id="s5">5. З'єднання таблиць, підзапити і представлення</h3>
+<p>Дані нормалізованої бази розподілено між таблицями, тож більшість практичних запитів потребує їх <strong>з'єднання</strong>
+(JOIN). Внутрішнє з'єднання INNER JOIN повертає лише ті комбінації рядків, для яких виконується умова з'єднання:</p>
+<pre>SELECT c.name, l.top, l.base, d.lith_name, c.z - l.top AS abs_top
+FROM lithology AS l
+JOIN collar    AS c ON c.well_id = l.well_id
+JOIN lith_dict AS d ON d.lith_code = l.lith_code
+WHERE l.lith_code = 1
+ORDER BY c.name, l.top;</pre>
+<p>Тут таблицям дано короткі псевдоніми (l, c, d). Поле abs_top – наближена абсолютна відмітка покрівлі інтервалу для
+вертикальної свердловини: альтитуда з таблиці COLLAR мінус глибина з таблиці LITHOLOGY (для похилих свердловин спершу
+перераховують MD у TVD, лекція 2). Наприклад, при z = 136,2 м і top = 2455,0 м абсолютна відмітка становить –2318,8 м.</p>
+<p>Зовнішнє ліве з'єднання <strong>LEFT JOIN</strong> повертає всі рядки лівої таблиці, навіть якщо для них немає відповідності
+в правій (поля правої таблиці тоді дорівнюють NULL). Воно незамінне для контролю повноти даних:</p>
+<pre>SELECT c.name FROM collar c
+LEFT JOIN lithology l ON l.well_id = c.well_id
+WHERE l.well_id IS NULL;              -- свердловини без опису літології</pre>
+<p><strong>Підзапит</strong> – запит, вкладений в інший запит. Наприклад, свердловини, глибина яких перевищує середню:</p>
+<pre>SELECT name, td FROM collar WHERE td &gt; (SELECT AVG(td) FROM collar);</pre>
+<p>Покрівлю верхнього пісковика кожної свердловини знаходять агрегатом MIN у групуванні: SELECT well_id, MIN(top) FROM
+lithology WHERE lith_code = 1 GROUP BY well_id;. Поєднавши цей запит з COLLAR через JOIN, отримаємо абсолютну відмітку
+покрівлі продуктивного пласта в кожній свердловині – вихідні дані для побудови структурної карти.</p>
+<p><strong>Представлення</strong> (VIEW) – збережений запит, який використовується як віртуальна таблиця:</p>
+<pre>CREATE VIEW sand_summary AS
+SELECT c.name, c.x, c.y,
+       SUM(l.base - l.top) AS h_sand,
+       SUM((l.base - l.top) * l.phi) / SUM(l.base - l.top) AS phi_w
+FROM collar c JOIN lithology l ON l.well_id = c.well_id
+WHERE l.lith_code = 1
+GROUP BY c.well_id;</pre>
+<p>Представлення sand_summary з координатами свердловин можна відкрити в QGIS і одразу побудувати карту ефективних товщин і
+пористості. Представлення реалізують зовнішній рівень архітектури ANSI/SPARC: кожен користувач бачить дані в зручній для
+себе формі, а первинні таблиці залишаються єдиними.</p>
+
+<h3 id="s6">6. Індекси, транзакції, властивості ACID. Безкоштовні СУБД для геолога</h3>
+<p><strong>Індекс</strong> – допоміжна структура даних (найчастіше збалансоване B-дерево), що прискорює пошук записів за
+значенням поля, подібно до предметного покажчика в книзі. Без індексу СУБД переглядає всю таблицю (повне сканування); з
+індексом – знаходить потрібні записи за кілька звернень до диска. Для таблиці з мільйоном записів пошук за B-деревом потребує
+близько log<sub>2</sub>(10⁶) ≈ 20 порівнянь замість мільйона.</p>
+<pre>CREATE INDEX idx_lith_well ON lithology(well_id);
+CREATE INDEX idx_logs_well_depth ON logs(well_id, depth);</pre>
+<p>Первинні ключі індексуються автоматично; індекси доцільно створювати для зовнішніх ключів і полів, що часто
+використовуються в умовах WHERE і JOIN. Проте індекси займають місце (20–50 % обсягу даних, див. ПР1) і сповільнюють
+INSERT і UPDATE, тому індексувати всі поля підряд не слід.</p>
+<p><strong>Транзакція</strong> – послідовність операцій, що виконується як єдине ціле: або всі операції, або жодна.
+Наприклад, при виправленні глибин усіх інтервалів свердловини після перерахунку інклінометрії:</p>
+<pre>BEGIN;
+UPDATE lithology SET top = top + 1.5, base = base + 1.5 WHERE well_id = 101;
+UPDATE samples   SET depth = depth + 1.5 WHERE well_id = 101;
+COMMIT;      -- або ROLLBACK; для скасування всіх змін</pre>
+<p>Надійні СУБД гарантують для транзакцій властивості <strong>ACID</strong>:</p>
+<ul>
+<li><em>Atomicity</em> (атомарність) – транзакція виконується повністю або не виконується зовсім;</li>
+<li><em>Consistency</em> (узгодженість) – після транзакції база перебуває в стані, що задовольняє всі обмеження цілісності;</li>
+<li><em>Isolation</em> (ізольованість) – паралельні транзакції не бачать проміжних результатів одна одної;</li>
+<li><em>Durability</em> (довговічність) – результати підтвердженої транзакції не втрачаються навіть у разі збою живлення.</li>
+</ul>
+<p>Для навчання і роботи геолога достатньо безкоштовного програмного забезпечення (табл. 3.2). Ліцензійні програми не потрібні.</p>
+<p><em>Таблиця 3.2 – Безкоштовні засоби роботи з базами геоданих</em></p>
+<div class="tablewrap"><table border="1" cellpadding="4" style="border-collapse:collapse">
+<tr><th>Засіб</th><th>Призначення</th><th>Особливості</th></tr>
+<tr><td>SQLite</td><td>Вбудована реляційна СУБД</td><td>Уся база – один файл; не потребує сервера; основа GeoPackage</td></tr>
+<tr><td>DB Browser for SQLite</td><td>Візуальний редактор баз SQLite</td><td>Створення таблиць, імпорт CSV, виконання SQL</td></tr>
+<tr><td>PostgreSQL + PostGIS</td><td>Серверна об'єктно-реляційна СУБД з просторовим розширенням</td><td>Багатокористувацька робота, потужні просторові функції</td></tr>
+<tr><td>QGIS</td><td>Геоінформаційна система</td><td>Робота з GeoPackage, SpatiaLite, PostGIS; вікно «Менеджер БД» для запитів SQL</td></tr>
+<tr><td>LibreOffice Base, Calc</td><td>Офісні засоби</td><td>Прості бази даних, підготовка таблиць до імпорту</td></tr>
+</table></div>
+<p>У шаблоні практичної роботи ПР3 запити SQL відтворено функціями Excel (COUNTIFS, SUMPRODUCT, INDEX/MATCH, MINIFS), що
+допомагає зрозуміти логіку кожного запиту; бажаючі можуть виконати ті самі запити в DB Browser for SQLite.</p>
+
+<h3 id="s7">Питання для самоперевірки</h3>
+<ol>
+<li>Що таке SQL? На які групи поділяють оператори SQL?</li>
+<li>Напишіть оператор CREATE TABLE для таблиці гирл свердловин з первинним ключем і обмеженнями.</li>
+<li>Чим небезпечні оператори UPDATE і DELETE без умови WHERE? Як захиститися від помилок?</li>
+<li>Яку структуру має запит SELECT? Які речення в ньому обов'язкові?</li>
+<li>Які оператори можна використовувати в умові WHERE? Чому умова phi = NULL некоректна?</li>
+<li>Чим відрізняються умови WHERE і HAVING?</li>
+<li>Як обчислити середньозважену за товщиною пористість пласта засобами SQL? Чим вона відрізняється від AVG(phi)?</li>
+<li>Чим відрізняються INNER JOIN і LEFT JOIN? Наведіть приклад використання LEFT JOIN для контролю повноти даних.</li>
+<li>Що таке представлення (VIEW) і для чого його використовують?</li>
+<li>Для чого потрібні індекси? Які поля доцільно індексувати?</li>
+<li>Що таке транзакція? Розкрийте зміст властивостей ACID.</li>
+</ol>
+<p>Література: [1, 4, 5], додаткова [4].</p>
+<div class="pager"><a href="lecture-2.html">← Лекція 2</a><a href="lecture-4.html">Лекція 4 →</a></div></article><aside class="toc"><b>Зміст</b><a href="#s1">1. Призначення і складові мови SQL. Створення таблиць</a><a href="#s2">2. Додавання, зміна і вилучення даних</a><a href="#s3">3. Вибірка даних: SELECT, WHERE, ORDER BY</a><a href="#s4">4. Агрегатні функції і групування: GROUP BY, HAVING; середньозважені значення</a><a href="#s5">5. З&#x27;єднання таблиць, підзапити і представлення</a><a href="#s6">6. Індекси, транзакції, властивості ACID. Безкоштовні СУБД для геолога</a><a href="#s7">Питання для самоперевірки</a></aside></div></main>
+<footer><div class="bar">© І. М. Самчук, кафедра фундаментальної та прикладної геології, ХНУ імені В. Н. Каразіна, 2026. Відкрита версія навчальних матеріалів дисципліни «Бази геоданих».</div></footer>
+</body></html>
